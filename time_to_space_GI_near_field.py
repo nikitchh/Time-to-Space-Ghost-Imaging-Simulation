@@ -1,188 +1,258 @@
-import numpy as np
-from scipy.linalg import sqrtm
-import scipy.constants as sc
 import matplotlib.pyplot as plt
+import numpy as np
+import scipy.constants as sc
 from matplotlib.ticker import AutoMinorLocator
+from scipy.linalg import sqrtm
 
-# time and space region
-J = 300 # number of pixels
-K = 10000 # number of frames (realisations of modulator patterns)
-N2 = 1000 # less number of frames for comparison
+
+# Spatial and temporal grids.
+J = 600
+
 t = np.linspace(-6e-12, 6e-12, J)
 x = np.linspace(-3e-3, 3e-3, J)
-T,X = np.meshgrid(t,x)
 
-Psi = 45 # angle of grating rotation
-T_0 = 50e-15 # initial pulse duration
-w_0 = 4e-3 # transverse beam width
+Obj_freq = 2 * np.pi * 1e12
 
-Ed_max = 1 # tilted pulse field amplitude
-Si = 35e-6 # coherence lenght
 
-# Parameters of the temporal object (Thz pulse with std = 1ps)
-Tau_obj = 1e-12 # std
-Amp_obj = 1 # amplitude
-Freq_obj = 2 * np.pi * 1e9 # frequency
-PHI0 = np.pi/2 # initial phaze of the modulator
-Dwg = 1e-3 # size of the waveguide
+def Ed(t, x, T0=50e-15, w0=4e-3, psi=45, E_m=1):
+    """Return the tilted Gaussian pulse field."""
+    return E_m * np.exp(
+        -((-1 / np.cos(np.pi * psi / 180)) ** 2 * x**2)
+        / (4 * w0**2)
+        - (
+            t - (x * np.tan(np.pi * psi / 180)) / sc.speed_of_light
+        ) ** 2
+        / (4 * T0**2)
+    )
 
-def Ed(t, x, T0 = T_0, w0 = w_0, psi = Psi, E_m = Ed_max):
-    return(Ed_max * np.exp(-((-1/np.cos(np.pi * psi / 180))**2 * x**2)/(4 * w0**2) - ((t - (x * np.tan(np.pi * psi / 180)) / sc.speed_of_light)**2)/(4 * T0**2)))
 
-def Thz_Field(T, A, TAU, F):
-    return A * np.exp(-(T**2)/(2*TAU**2)) * np.sin(F * T)
+def Thz_Field(t, Amp=1, TAU=1e-12, F=Obj_freq):
+    """Return the sinusoidal THz field with a Gaussian envelope."""
+    return Amp * np.exp(-(t**2) / (2 * TAU**2)) * np.sin(F * t)
 
-Vt = Dwg * Thz_Field(t, Amp_obj, Tau_obj, Freq_obj)
+
+# Temporal modulator.
+PHI0 = np.pi / 2  # Initial modulator phase.
+Dwg = 1e-3  # Waveguide size, m.
+
+Vt = Dwg * Thz_Field(t, 1, 1e-12)
 Vpi = 2 * np.max(np.abs(Vt))
 
-# modulator response
-M = (1 + np.cos((np.pi * Vt)/ Vpi - PHI0))/2
+# Intensity transmittance of the modulator.
+M = (1 + np.cos((np.pi * Vt) / Vpi - PHI0)) / 2
 M = M[:, None]
 
-# dioganal matrices (pulse duration 50fs and 250fs)
-P_50 = abs(Ed(T,X))**2
-P_500 = abs(Ed(T,X,250e-15))**2
 
-# random vectors R_l
-rng = np.random.default_rng()
+def GI_evaluation(
+    tt=t,
+    xx=x,
+    j=J,
+    K=1000,
+    Psi=45,
+    T_0=50e-15,
+    w_0=4e-3,
+    Si=35e-6,
+    mod=M,
+):
+    """Calculate the ghost image and its linear signal-to-noise ratio."""
+    # Spatial and temporal mesh.
+    T, X = np.meshgrid(tt, xx)
 
-R_l = np.zeros((J, K))
-# behind -- mean = 0, dispersion = 1
-R_l = rng.standard_normal((J, K))
+    # Pulse intensity envelope.
+    P = abs(Ed(T, X, T0=T_0, w0=w_0, psi=Psi)) ** 2
 
-# matrix C
-C = np.zeros_like(P_50)
-C = np.exp(-((x[None, :] - x[:, None])**2)/(2*Si**2))
+    a = P.sum(axis=1)
+    b = P @ mod
 
-# matrix decomposition of С
-D, O = np.linalg.eig(C)
+    # Independent Gaussian random vectors: zero mean and unit variance.
+    rng = np.random.default_rng()
+    R_l = rng.standard_normal((j, K))
 
-nu_l = np.zeros_like(R_l)
-nu_l = O @ sqrtm(np.diag(D)) @ R_l
+    # Spatial correlation matrix.
+    C = np.zeros_like(P)
+    C = np.exp(
+        -((xx[None, :] - xx[:, None]) ** 2) / (2 * Si**2)
+    )
 
-# creating diagonal matrices H
-H = np.abs(nu_l.T[:, :, None])**2 * np.eye(J)
+    # Eigendecomposition of the correlation matrix.
+    D, O = np.linalg.eig(C)
 
-def GI_evaluation(Mod, Field, Obj, N):
-    # ghost image
-    h = np.diagonal(Mod, axis1=1, axis2=2)  # (K, J)
+    nu_l = np.zeros_like(R_l)
+    nu_l = O @ sqrtm(np.diag(D)) @ R_l
 
-    n_l = h * Field.sum(axis=1)[None, :]
-    N_l = h @ (Field @ Obj)
+    # Intensity patterns.
+    h = np.abs(nu_l.T) ** 2
 
-    def F_ghost(n, b):
-        return np.mean(
-            (n - n.mean(axis=0)) * (b - b.mean(axis=0)),
-            axis=0
-        )
+    # Reference signals and bucket signals.
+    n_l = h * P.sum(axis=1)[None, :]
+    N_l = h @ (P @ mod)
 
-    return F_ghost(n_l[:N], N_l[:N]), F_ghost(n_l, N_l)
+    # Simulated ghost image and exact ensemble result.
+    F_sim = np.sum(
+        (n_l - n_l.mean(axis=0)) * N_l,
+        axis=0,
+    ) / (K - 1)
+    F_exact = 2 * a * ((C**2) @ b)
 
-F_ghost_1k, F_ghost_10k = GI_evaluation(H, P_50, M, N2)
-F_ghost_1k_250, F_ghost_10k_250 = GI_evaluation(H, P_500, M, N2)
+    # Linear signal-to-noise ratio.
+    error = F_sim - F_exact
+    signal_power = np.mean(F_exact**2)
+    error_power = np.mean(error**2)
+    snr = signal_power / error_power
 
-F_ghost_1k = F_ghost_1k/np.max(F_ghost_1k)
-F_ghost_10k = F_ghost_10k/np.max(F_ghost_10k)
+    return F_sim, snr
 
-F_ghost_1k_250 = F_ghost_1k_250/np.max(F_ghost_1k_250)
-F_ghost_10k_250 = F_ghost_10k_250/np.max(F_ghost_10k_250)
 
-# temporal axis of the object (to remove 1E-12 on the picture), ps
+# Reconstruct images for two pulse durations and two ensemble sizes.
+F_ghost_1k, SNR1k = GI_evaluation(K=1000, T_0=50e-15)
+F_ghost_1k_250, SNR1k250 = GI_evaluation(K=1000, T_0=250e-15)
+
+F_ghost_15k, SNR15k = GI_evaluation(K=15000, T_0=50e-15)
+F_ghost_15k_250, SNR15k250 = GI_evaluation(K=15000, T_0=250e-15)
+
+# Normalize each reconstructed image by its maximum.
+F_ghost_1k = F_ghost_1k / np.max(F_ghost_1k)
+F_ghost_1k_250 = F_ghost_1k_250 / np.max(F_ghost_1k_250)
+
+F_ghost_15k = F_ghost_15k / np.max(F_ghost_15k)
+F_ghost_15k_250 = F_ghost_15k_250 / np.max(F_ghost_15k_250)
+
+# Object and image time coordinates, ps.
 t_object = t * 1e12
 t_image = x / sc.speed_of_light * 1e12
 
-with plt.rc_context({
-    "font.family": "serif",
-    "font.size": 13,
-    "mathtext.fontset": "stix",
-    "axes.linewidth": 1.5,
-}):
+# Save reconstructed images to a CSV file.
+data = np.column_stack(
+    (
+        t_image,
+        F_ghost_1k,
+        F_ghost_1k_250,
+        F_ghost_15k,
+        F_ghost_15k_250,
+    )
+)
+
+np.savetxt(
+    "results.csv",
+    data,
+    delimiter=",",
+    header=(
+        "time_ps, Ghost_image_1k_fr_50fs, Ghost_image_1k_fr_250fs, "
+        "Ghost_image_15k_fr_50fs, Ghost_image_15k_fr_250fs"
+    ),
+    comments="",
+    fmt="%.18e",
+)
+
+# Plot the THz field, temporal object, and reconstructed images.
+with plt.rc_context(
+    {
+        "font.family": "serif",
+        "font.size": 13,
+        "mathtext.fontset": "stix",
+        "axes.linewidth": 1.5,
+    }
+):
     fig, (ax1, ax2, ax3, ax4) = plt.subplots(
-        4, 1,
+        4,
+        1,
         figsize=(7, 7),
         sharex=True,
         gridspec_kw={
-            "height_ratios": [1.2, 1.2, 1.5, 1.5],
+            "height_ratios": [1.2, 1.2, 1.7, 1.7],
             "hspace": 0.08,
         },
     )
 
-    # Thz field
+    # THz field.
     ax1.plot(
-        t_object, Thz_Field(t, Amp_obj, Tau_obj, Freq_obj)/np.max(Thz_Field(t, Amp_obj, Tau_obj, Freq_obj)),
+        t_object,
+        Thz_Field(t) / np.max(Thz_Field(t)),
         color="#222222",
         linewidth=1.8,
     )
     ax1.set_ylim(-1.15, 1.15)
     ax1.set_yticks([-1, 0, 1])
     ax1.set_ylabel(
-    "Normalized\nelectric field",
-    fontsize=13,
-    multialignment="center",
-    labelpad=10
+        "Normalized\nelectric field",
+        fontsize=13,
+        multialignment="center",
+        labelpad=10,
     )
 
-    # temporal object
+    # Temporal object.
     ax2.plot(
-        t_object, M,
+        t_object,
+        M,
         color="#4355a5",
         linewidth=1.8,
     )
     ax2.set_ylim(-0.05, 1.1)
     ax2.set_yticks([0, 0.5, 1])
     ax2.set_ylabel(
-    "Intensity \n transmittance",
-    fontsize=13,
-    multialignment="center",
-    labelpad=10
+        "Intensity \n transmittance",
+        fontsize=13,
+        multialignment="center",
+        labelpad=10,
     )
 
-    # reconstructed image
+    # Reconstructed images for a 50 fs pulse.
     ax3.plot(
-        t_image, F_ghost_1k,
+        t_image,
+        F_ghost_1k,
         color="#e32f27",
         linewidth=1.5,
-        linestyle='--',
+        linestyle="--",
     )
     ax3.plot(
-        t_image, F_ghost_10k,
+        t_image,
+        F_ghost_15k,
         color="forestgreen",
         linewidth=1.5,
-    )   
-
+    )
     ax3.set_xlim(t_object.min(), t_object.max())
     ax3.set_xticks(np.arange(-6, 7, 2))
 
+    # Reconstructed images for a 250 fs pulse.
     ax4.plot(
-        t_image, F_ghost_1k_250,
+        t_image,
+        F_ghost_1k_250,
         color="#e32f27",
         linewidth=1.5,
-        linestyle='--',
+        linestyle="--",
     )
     ax4.plot(
-        t_image, F_ghost_10k_250,
+        t_image,
+        F_ghost_15k_250,
         color="forestgreen",
         linewidth=1.5,
     )
     ax4.set_xlabel(r"Time $t$, ps")
     ax4.set_xlim(t_object.min(), t_object.max())
     ax4.set_xticks(np.arange(-6, 7, 2))
-    # style
+
+    # Common axis styling.
     for ax in (ax1, ax2, ax3, ax4):
         ax.grid(False)
 
         ax.tick_params(
-            axis="both", which="major",
+            axis="both",
+            which="major",
             direction="in",
-            top=True, right=True,
-            length=6, width=1.5,
+            top=True,
+            right=True,
+            length=6,
+            width=1.5,
             pad=7,
         )
         ax.tick_params(
-            axis="both", which="minor",
+            axis="both",
+            which="minor",
             direction="in",
-            top=True, right=True,
-            length=3, width=1.2,
+            top=True,
+            right=True,
+            length=3,
+            width=1.2,
         )
 
         ax.xaxis.set_minor_locator(AutoMinorLocator(4))
@@ -191,28 +261,66 @@ with plt.rc_context({
     ax1.tick_params(axis="x", labelbottom=False)
     ax2.tick_params(axis="x", labelbottom=False)
 
+    # Panel labels and pulse durations.
     for ax, label in zip(
         (ax1, ax2, ax3, ax4),
-        ("(a)", "(b)", "(c)\n" + r"$T_0 = 50\,\mathrm{fs}$", "(d)\n" + r"$T_0 = 250\,\mathrm{fs}$"),
+        (
+            "(a)",
+            "(b)",
+            r"$T_0 = 50\,\mathrm{fs}\,\,\,\,\,$" + "(c)",
+            r"$T_0 = 250\,\mathrm{fs}\,\,\,\,\,$" + "(d)",
+        ),
     ):
         ax.text(
-            0.97, 0.90, label,
+            0.97,
+            0.93,
+            label,
             transform=ax.transAxes,
-            ha="right", va="top",
+            ha="right",
+            va="top",
         )
 
+    # SNR annotations.
+    labels = {
+        ax3: [
+            (0.15, 0.93, f"SNR={SNR1k:.2f}", "#e32f27"),
+            (0.15, 0.82, f"SNR={SNR15k:.2f}", "forestgreen"),
+        ],
+        ax4: [
+            (0.15, 0.93, f"SNR={SNR1k250:.2f}", "#e32f27"),
+            (0.15, 0.82, f"SNR={SNR15k250:.2f}", "forestgreen"),
+        ],
+    }
+
+    for ax, texts in labels.items():
+        for x, y, label, color in texts:
+            ax.text(
+                x,
+                y,
+                label,
+                transform=ax.transAxes,
+                ha="right",
+                va="top",
+                color=color,
+                fontsize=10,
+            )
+
+    # Shared label for the reconstructed images.
     fig.text(
-    0.06, 0.33,
-    "Normalized intensity",
-    ha="center",
-    va="center",
-    rotation=90,
-    fontsize=13
+        0.06,
+        0.33,
+        "Normalized intensity",
+        ha="center",
+        va="center",
+        rotation=90,
+        fontsize=13,
     )
     fig.align_ylabels((ax1, ax2, ax3, ax4))
     fig.subplots_adjust(
-        left=0.16, right=0.97,
-        bottom=0.10, top=0.97,
+        left=0.16,
+        right=0.97,
+        bottom=0.10,
+        top=0.97,
     )
 
     plt.show()
