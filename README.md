@@ -25,3 +25,30 @@ Install the required packages:
 
 ```bash
 pip install numpy scipy matplotlib
+
+## Random seeds
+
+The following seeds were used for the two objects:
+
+| Reconstruction | First object | Second object |
+| --- | --- | --- |
+| 1,000 patterns, 50 fs | 5 | 1 |
+| 1,000 patterns, 250 fs | 6 | 2 |
+| 15,000 patterns, 50 fs | 7 | 3 |
+| 15,000 patterns, 250 fs | 8 | 4 |
+
+The supplied script uses seeds 1, 2, 3, and 4. For the first object, use seeds 5, 6, 7, and 8 in the corresponding calls and select the appropriate object parameters. Changing the seeds alone does not change the object.
+
+## CSV data
+
+`results.csv` contains a header row and 600 data rows. Each data row corresponds to one sampled image time coordinate.
+
+| Column | Description |
+| --- | --- |
+| `time_ps` | Image time coordinate in picoseconds |
+| `Ghost_image_1k_fr_50fs` | Reconstruction with 1,000 patterns and a 50 fs pulse |
+| `Ghost_image_1k_fr_250fs` | Reconstruction with 1,000 patterns and a 250 fs pulse |
+| `Ghost_image_15k_fr_50fs` | Reconstruction with 15,000 patterns and a 50 fs pulse |
+| `Ghost_image_15k_fr_250fs` | Reconstruction with 15,000 patterns and a 250 fs pulse |
+
+Each reconstructed image is normalized to its own maximum. The CSV contains the reconstructed curves; the electric field and object transmittance are not included.
