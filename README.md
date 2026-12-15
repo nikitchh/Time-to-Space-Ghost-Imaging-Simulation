@@ -46,7 +46,7 @@ The supplied script uses seeds 1, 2, 3, and 4. For the first object, use seeds 5
 
 | Column | Description |
 | --- | --- |
-| `time_ps` | Image time coordinate in picoseconds |
+| `time_ps` | Temporal coordinate in picoseconds |
 | `Ghost_image_1k_fr_50fs` | Reconstruction with 1,000 patterns and a 50 fs pulse |
 | `Ghost_image_1k_fr_250fs` | Reconstruction with 1,000 patterns and a 250 fs pulse |
 | `Ghost_image_15k_fr_50fs` | Reconstruction with 15,000 patterns and a 50 fs pulse |
