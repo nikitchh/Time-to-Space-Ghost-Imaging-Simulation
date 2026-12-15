@@ -25,6 +25,7 @@ Install the required packages:
 
 ```bash
 pip install numpy scipy matplotlib
+```
 
 ## Random seeds
 
