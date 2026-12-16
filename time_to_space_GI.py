@@ -12,7 +12,7 @@ t = np.linspace(-6e-12, 6e-12, J)
 x = np.linspace(-3e-3, 3e-3, J)
 
 # Frequency of the Thz pulse
-Obj_freq = 2 * np.pi * 1e9
+Obj_freq = 2 * np.pi * 1e12
 
 
 def Ed(t, x, T0=50e-15, w0=4e-3, psi=45, E_m=1):
@@ -36,7 +36,7 @@ def Thz_Field(t, Amp=1, TAU=1e-12, F=Obj_freq):
 PHI0 = np.pi / 2  # Initial modulator phase.
 Dwg = 1e-3  # Waveguide size, m.
 
-Vt = Dwg * Thz_Field(t, 1, 1e-12)
+Vt = Dwg * Thz_Field(t)
 Vpi = 2 * np.max(np.abs(Vt))
 
 # Intensity transmittance of the modulator.
@@ -89,38 +89,41 @@ def GI_evaluation(
     n_l = h * P.sum(axis=1)[None, :]
     N_l = h @ (P @ mod)
 
-    # Simulated ghost image and exact ensemble result.
+    # Simulated ghost image.
+    
     F_sim = np.sum(
         (n_l - n_l.mean(axis=0)) * N_l,
         axis=0,
     ) / (K - 1)
-    F_exact = 2 * a * ((C**2) @ b).ravel()
-    # Linear signal-to-noise ratio.
+    # Normilized image.
+    F_sim = F_sim / np.max(F_sim)
+    
+    # Temporal coordinates of the reconstructed image.
+    t_img = xx * np.tan(np.deg2rad(Psi)) / sc.speed_of_light
 
-    max_power = np.max(F_sim)**2
-    MSE = np.mean((F_sim - F_exact)**2)
-    psnr = 10*np.log10(max_power / MSE)
+    # Select the temporal region of the original object.
+    mask = (t_img >= tt.min()) & (t_img <= tt.max())
+
+    # Interpolate the object onto the image grid.
+    mod_interp = np.interp(t_img[mask], tt, mod.ravel())
+
+    # Peak signal-to-noise ratio.
+    MSE = np.mean(np.abs(F_sim[mask] - mod_interp)**2)
+    psnr = 10 * np.log10(1 / MSE)
 
     return F_sim, psnr
 
 
 # Reconstruct images for two pulse durations and two ensemble sizes.
-F_ghost_1k, PSNR1k = GI_evaluation(K=1000, T_0=50e-15, seed=5)
-F_ghost_1k_250, PSNR1k250 = GI_evaluation(K=1000, T_0=250e-15, seed=6)
+F_ghost_1k, PSNR1k = GI_evaluation(K=1000, T_0=50e-15, seed=1)
+F_ghost_1k_250, PSNR1k250 = GI_evaluation(K=1000, T_0=250e-15, seed=2)
 
-F_ghost_15k, PSNR15k = GI_evaluation(K=15000, T_0=50e-15, seed=7)
-F_ghost_15k_250, PSNR15k250 = GI_evaluation(K=15000, T_0=250e-15, seed=8)
-
-# Normalize each reconstructed image by its maximum.
-F_ghost_1k = F_ghost_1k / np.max(F_ghost_1k)
-F_ghost_1k_250 = F_ghost_1k_250 / np.max(F_ghost_1k_250)
-
-F_ghost_15k = F_ghost_15k / np.max(F_ghost_15k)
-F_ghost_15k_250 = F_ghost_15k_250 / np.max(F_ghost_15k_250)
+F_ghost_15k, PSNR15k = GI_evaluation(K=15000, T_0=50e-15, seed=3)
+F_ghost_15k_250, PSNR15k250 = GI_evaluation(K=15000, T_0=250e-15, seed=4)
 
 # Object and image time coordinates, ps.
 t_object = t * 1e12
-t_image = x * np.tan(np.deg2rad(45)) / sc.speed_of_light * 1e12
+t_image = x / sc.speed_of_light * 1e12
 
 # Save reconstructed images to a CSV file.
 data = np.column_stack(
@@ -284,12 +287,12 @@ with plt.rc_context(
     # SNR annotations.
     labels = {
         ax3: [
-            (0.22, 0.93, f"PSNR={PSNR1k:.2f} dB", "#e32f27"),
-            (0.22, 0.82, f"PSNR={PSNR15k:.2f} dB", "forestgreen"),
+            (0.20, 0.93, f"PSNR={round(PSNR1k)} dB", "#e32f27"),
+            (0.20, 0.82, f"PSNR={round(PSNR15k)} dB", "forestgreen"),
         ],
         ax4: [
-            (0.22, 0.93, f"PSNR={PSNR1k250:.2f} dB", "#e32f27"),
-            (0.22, 0.82, f"PSNR={PSNR15k250:.2f} dB", "forestgreen"),
+            (0.20, 0.93, f"PSNR={round(PSNR1k250)} dB", "#e32f27"),
+            (0.20, 0.82, f"PSNR={round(PSNR15k250)} dB", "forestgreen"),
         ],
     }
 
