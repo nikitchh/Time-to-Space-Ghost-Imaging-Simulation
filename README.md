@@ -29,7 +29,7 @@ pip install numpy scipy matplotlib
 
 ## Random seeds
 
-The following seeds were used for the two objects:
+Random seeds are fixed so that users can reproduce the plots presented in the article. The following seeds were used for the two objects:
 
 | Reconstruction | First object | Second object |
 | --- | --- | --- |
