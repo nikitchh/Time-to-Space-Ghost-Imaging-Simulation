@@ -12,7 +12,7 @@ t = np.linspace(-6e-12, 6e-12, J)
 x = np.linspace(-3e-3, 3e-3, J)
 
 # Frequency of the Thz pulse
-Obj_freq = 2 * np.pi * 1e12
+Obj_freq = 2 * np.pi * 1e9
 
 
 def Ed(t, x, T0=50e-15, w0=4e-3, psi=45, E_m=1):
@@ -102,7 +102,7 @@ def GI_evaluation(
     t_img = xx * np.tan(np.deg2rad(Psi)) / sc.speed_of_light
 
     # Select the temporal region of the original object.
-    mask = (t_img >= tt.min()) & (t_img <= tt.max())
+    mask = (t_img >= -3e-12) & (t_img <= 3e-12)
 
     # Interpolate the object onto the image grid.
     mod_interp = np.interp(t_img[mask], tt, mod.ravel())
@@ -115,11 +115,11 @@ def GI_evaluation(
 
 
 # Reconstruct images for two pulse durations and two ensemble sizes.
-F_ghost_1k, PSNR1k = GI_evaluation(K=1000, T_0=50e-15, seed=1)
-F_ghost_1k_250, PSNR1k250 = GI_evaluation(K=1000, T_0=250e-15, seed=2)
+F_ghost_1k, PSNR1k = GI_evaluation(K=1000, T_0=50e-15, seed=5)
+F_ghost_1k_250, PSNR1k250 = GI_evaluation(K=1000, T_0=250e-15, seed=6)
 
-F_ghost_15k, PSNR15k = GI_evaluation(K=15000, T_0=50e-15, seed=3)
-F_ghost_15k_250, PSNR15k250 = GI_evaluation(K=15000, T_0=250e-15, seed=4)
+F_ghost_15k, PSNR15k = GI_evaluation(K=15000, T_0=50e-15, seed=7)
+F_ghost_15k_250, PSNR15k250 = GI_evaluation(K=15000, T_0=250e-15, seed=8)
 
 # Object and image time coordinates, ps.
 t_object = t * 1e12
